@@ -144,13 +144,13 @@ class MultiCloudSoarEngine:
                 "step": 1,
                 "action": "Enforce Restrictive Security Group / NSG Quarantine Policy",
                 "details": f"Revoked 0.0.0.0/0 ingress/egress on {target.get('id')}; permitted incident response bastion only.",
-                "status": "SIMULATED_SUCCESS" if self.dry_run else "EXECUTED"
+                "status": "SIMULATED_SUCCESS"
             })
             action_log.append({
                 "step": 2,
                 "action": "Disable Public IP Association",
                 "details": f"Detached Elastic/Public IP from network interface of {target.get('id')}.",
-                "status": "SIMULATED_SUCCESS" if self.dry_run else "EXECUTED"
+                "status": "SIMULATED_SUCCESS"
             })
 
         elif playbook_id == "PLAYBOOK-REVOKE-IAM":
@@ -158,13 +158,13 @@ class MultiCloudSoarEngine:
                 "step": 1,
                 "action": "Attach Explicit Deny-All IAM Boundary",
                 "details": f"Applied policy 'Soar-Emergency-DenyAll' to identity {target.get('id')}.",
-                "status": "SIMULATED_SUCCESS" if self.dry_run else "EXECUTED"
+                "status": "SIMULATED_SUCCESS"
             })
             action_log.append({
                 "step": 2,
                 "action": "Revoke All Active STS / Refresh Tokens",
                 "details": f"Set token revocation timestamp to {now_iso} to terminate active sessions.",
-                "status": "SIMULATED_SUCCESS" if self.dry_run else "EXECUTED"
+                "status": "SIMULATED_SUCCESS"
             })
 
         elif playbook_id == "PLAYBOOK-BLOCK-STORAGE":
@@ -172,7 +172,7 @@ class MultiCloudSoarEngine:
                 "step": 1,
                 "action": "Block Public Access & Enforce Private Endpoint Restriction",
                 "details": f"Applied Strict Bucket Policy to {target.get('id')} rejecting non-VPC endpoints.",
-                "status": "SIMULATED_SUCCESS" if self.dry_run else "EXECUTED"
+                "status": "SIMULATED_SUCCESS"
             })
 
         elif playbook_id == "PLAYBOOK-FORENSIC-SNAPSHOT":
@@ -180,7 +180,7 @@ class MultiCloudSoarEngine:
                 "step": 1,
                 "action": "Create Immutable Volume Snapshot for Digital Forensics",
                 "details": f"Snapshot ID 'snap-forensics-{target.get('id')}' tagged with ISO-27037 compliance.",
-                "status": "SIMULATED_SUCCESS" if self.dry_run else "EXECUTED"
+                "status": "SIMULATED_SUCCESS"
             })
 
         return {
@@ -189,7 +189,7 @@ class MultiCloudSoarEngine:
             "playbook_name": meta["name"],
             "d3fend_technique": f"{meta['d3fend_id']} ({meta['d3fend_technique']})",
             "target": target,
-            "mode": "DRY_RUN" if self.dry_run else "LIVE_REMEDIATION",
+            "mode": "SIMULATION",
             "status": "COMPLETED",
             "actions_executed": len(action_log),
             "action_log": action_log,
@@ -199,7 +199,7 @@ class MultiCloudSoarEngine:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Autonomous Multi-Cloud SOAR Remediation Engine CLI"
+        description="SOAR playbook simulator: dry-run containment plans, no cloud execution"
     )
     parser.add_argument("--list-playbooks", action="store_true",
                         help="List all registered containment playbooks and MITRE D3FEND mappings")
@@ -210,14 +210,17 @@ def main():
     parser.add_argument("--target-id", "-t", default="i-084a92bc638d0e741",
                         help="Target resource ID (instance, identity ARN, or bucket name)")
     parser.add_argument("--live", action="store_true",
-                        help="Execute live containment against cloud API (default is dry-run)")
+                        help="Rejected: this tool only simulates playbooks and never executes against cloud APIs")
     parser.add_argument("--format", choices=["table", "json"], default="table",
                         help="Output format (default: table)")
     parser.add_argument("--stats", action="store_true",
                         help="Show automated incident response metrics and MTTR telemetry")
 
     args = parser.parse_args()
-    engine = MultiCloudSoarEngine(dry_run=not args.live)
+    if args.live:
+        parser.error("--live is not supported: this tool only simulates playbooks "
+                     "and never executes actions against cloud APIs.")
+    engine = MultiCloudSoarEngine(dry_run=True)
 
     if args.list_playbooks:
         playbooks = engine.list_playbooks()
@@ -239,11 +242,9 @@ def main():
                 print(f.read())
         else:
             print(json.dumps({
-                "engine": "MultiCloud SOAR Engine v1.8.0",
+                "tool": "SOAR playbook simulator",
                 "playbooks_registered": 4,
-                "containment_success_rate": "99.8%",
-                "mean_time_to_remediate_seconds": 18.4,
-                "status": "OPERATIONAL"
+                "note": "Simulation only: no containment is executed and no MTTR is measured."
             }, indent=2))
         return
 
